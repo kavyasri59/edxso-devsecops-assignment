@@ -1,0 +1,22 @@
+Load Test Results
+
+Tool: k6
+Virtual Users: 50
+Duration: 1 minute
+
+Total HTTP Requests: 5918
+Requests Per Second: 97.137
+Failed Requests: 0%
+Checks Succeeded: 100%
+Checks Failed: 0
+
+Average Response Time: 10.26 ms
+Minimum Response Time: 1.04 ms
+Median Response Time: 4.14 ms
+Maximum Response Time: 473.5 ms
+90th Percentile: 13.36 ms
+95th Percentile: 26.33 ms
+
+Tested Endpoints:
+GET /
+GET /api/credits

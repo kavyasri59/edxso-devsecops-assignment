@@ -13,7 +13,7 @@ from models import Job, User, CreditTransaction
     bind=True,
     max_retries=2
 )
-def generate_video(self, job_id):
+def generate_video(self, job_id, simulate_failure=False):
 
     # Step 1: Mark the job as running.
     db = SessionLocal()
@@ -38,6 +38,9 @@ def generate_video(self, job_id):
 
     # Step 2: Simulate video generation.
     try:
+        if simulate_failure:
+            raise RuntimeError("Controlled failure test")
+
         generation_time = random.randint(30, 90)
         time.sleep(generation_time)
 

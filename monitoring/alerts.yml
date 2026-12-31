@@ -1,0 +1,30 @@
+groups:
+  - name: edxso-api-alerts
+    rules:
+
+      - alert: APIServiceDown
+        expr: up{job="edxso-api"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "EDXSO API is down"
+          description: "Prometheus cannot scrape the EDXSO API."
+
+      - alert: HighAPI5xxErrors
+        expr: sum(rate(http_requests_total{job="edxso-api",status="5xx"}[5m])) > 0.05
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High API 5xx error rate"
+          description: "API is returning server errors above 0.05 requests per second."
+
+      - alert: HighAPILatency
+        expr: histogram_quantile(0.95, sum(rate(http_request_duration_highr_seconds_bucket{job="edxso-api"}[5m])) by (le)) > 1
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High API response latency"
+          description: "API p95 response latency is above 1 second."
