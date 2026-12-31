@@ -1,0 +1,28 @@
+import time
+import random
+
+from worker import celery_app
+
+@celery_app.task(
+    bind=True,
+    max_retries=2
+)
+def generate_video(self, job_id):
+
+    try:
+        generation_time = random.randint(30, 90)
+
+        time.sleep(generation_time)
+
+        return {
+            "job_id": job_id,
+            "status": "completed",
+            "message": "Video generated successfully"
+        }
+
+    except Exception as exc:
+        raise self.retry(
+            exc=exc,
+            countdown=5
+        )o
+

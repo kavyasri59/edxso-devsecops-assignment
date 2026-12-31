@@ -1,0 +1,51 @@
+from fastapi import FastAPI, HTTPException
+from tasks import generate_video
+from celery.result import AsyncResult
+from worker import celery_app
+from uuid import uuid4
+
+from prometheus_fastapi_instrumentator import Instrumentator
+
+app = FastAPI(
+    title="EDXSO Video Generation API"
+)
+Instrumentator().instrument(app).expose(app)
+
+@app.get("/")
+def home():
+    return {
+        "message": "EDXSO API is running"
+    }
+
+
+@app.post("/api/generate")
+def create_job():
+
+    job_id = str(uuid4())
+
+    task = generate_video.apply_async(
+        args=[job_id],
+        task_id=job_id
+    )
+
+    return {
+        "job_id": job_id,
+        "status": "queued"
+    }
+
+
+@app.get("/api/jobs/{job_id}")
+def get_job(job_id: str):
+
+    result = AsyncResult(
+        job_id,
+        app=celery_app
+    )
+
+    return {
+        "job_id": job_id,
+        "status": result.state,
+        "result": result.result
+        if result.successful()
+        else None
+    }
