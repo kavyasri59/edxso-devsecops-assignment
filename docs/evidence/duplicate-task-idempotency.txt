@@ -1,0 +1,21 @@
+Duplicate Task Idempotency Test
+Date: 2026-12-31
+
+Job ID: 1f585f92-628f-4392-b89c-90387cc0180b
+
+Test:
+1. Submitted a generation job.
+2. Confirmed the job was running.
+3. Enqueued a duplicate Celery task using the same job ID.
+4. Waited for the job to complete.
+5. Queried PostgreSQL for the job and its credit transactions.
+
+Verified result:
+- Job status: completed
+- Credit balance after test: 40
+- Transaction count for this job: 1
+- Ledger entry: reservation : committed : -10
+
+Conclusion:
+Duplicate task delivery did not create an additional credit transaction.
+The original reservation was committed once.

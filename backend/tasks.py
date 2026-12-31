@@ -2,20 +2,15 @@ import json
 import random
 import time
 
-from celery.exceptions import Retry
-
 from worker import celery_app
 from database import SessionLocal
 from models import Job, User, CreditTransaction
 
 
-@celery_app.task(
-    bind=True,
-    max_retries=2
-)
+@celery_app.task(bind=True, max_retries=2)
 def generate_video(self, job_id, simulate_failure=False):
 
-    # Step 1: Mark the job as running.
+    # Step 1: Lock job and prevent duplicate processing.
     db = SessionLocal()
 
     try:
@@ -25,6 +20,27 @@ def generate_video(self, job_id, simulate_failure=False):
 
         if job is None:
             raise ValueError(f"Job {job_id} not found")
+
+        if job.status in ("completed", "failed"):
+            return {
+                "job_id": job_id,
+                "status": job.status,
+                "message": "Job already finalized; duplicate execution skipped"
+            }
+
+        if job.status == "running":
+            return {
+                "job_id": job_id,
+                "status": "running",
+                "message": "Duplicate execution skipped"
+            }
+
+        if job.status != "queued":
+            return {
+                "job_id": job_id,
+                "status": job.status,
+                "message": "Job is not eligible for processing"
+            }
 
         job.status = "running"
         db.commit()
@@ -36,7 +52,7 @@ def generate_video(self, job_id, simulate_failure=False):
     finally:
         db.close()
 
-    # Step 2: Simulate video generation.
+    # Step 2: Simulate generation.
     try:
         if simulate_failure:
             raise RuntimeError("Controlled failure test")
@@ -52,23 +68,38 @@ def generate_video(self, job_id, simulate_failure=False):
 
     except Exception as exc:
 
-        # Retry while retry attempts remain.
+        # Reset to queued before retry so the next attempt can run.
         if self.request.retries < self.max_retries:
-            raise self.retry(
-                exc=exc,
-                countdown=5
-            )
+            retry_db = SessionLocal()
 
-        # Step 3: Refund credits after final failure.
-        db = SessionLocal()
+            try:
+                job = retry_db.query(Job).filter(
+                    Job.id == job_id
+                ).with_for_update().first()
+
+                if job and job.status == "running":
+                    job.status = "queued"
+                    retry_db.commit()
+
+            except Exception:
+                retry_db.rollback()
+                raise
+
+            finally:
+                retry_db.close()
+
+            raise self.retry(exc=exc, countdown=5)
+
+        # Step 3: Final failure - refund once.
+        refund_db = SessionLocal()
 
         try:
-            job = db.query(Job).filter(
+            job = refund_db.query(Job).filter(
                 Job.id == job_id
             ).with_for_update().first()
 
-            if job:
-                reservation = db.query(
+            if job and job.status not in ("completed", "failed"):
+                reservation = refund_db.query(
                     CreditTransaction
                 ).filter(
                     CreditTransaction.idempotency_key
@@ -76,8 +107,7 @@ def generate_video(self, job_id, simulate_failure=False):
                 ).with_for_update().first()
 
                 if reservation and reservation.status == "reserved":
-
-                    user = db.query(User).filter(
+                    user = refund_db.query(User).filter(
                         User.id == reservation.user_id
                     ).with_for_update().first()
 
@@ -87,7 +117,7 @@ def generate_video(self, job_id, simulate_failure=False):
                         user.credits += refund_amount
                         reservation.status = "refunded"
 
-                        db.add(
+                        refund_db.add(
                             CreditTransaction(
                                 user_id=user.id,
                                 job_id=job_id,
@@ -103,18 +133,18 @@ def generate_video(self, job_id, simulate_failure=False):
                     "message": "Video generation failed"
                 })
 
-                db.commit()
+                refund_db.commit()
 
         except Exception:
-            db.rollback()
+            refund_db.rollback()
             raise
 
         finally:
-            db.close()
+            refund_db.close()
 
         raise
 
-    # Step 4: Save successful result in PostgreSQL.
+    # Step 4: Commit successful generation.
     db = SessionLocal()
 
     try:
@@ -125,6 +155,13 @@ def generate_video(self, job_id, simulate_failure=False):
         if job is None:
             raise ValueError(f"Job {job_id} not found")
 
+        if job.status in ("completed", "failed"):
+            return {
+                "job_id": job_id,
+                "status": job.status,
+                "message": "Job was finalized before result commit"
+            }
+
         reservation = db.query(
             CreditTransaction
         ).filter(
@@ -132,14 +169,20 @@ def generate_video(self, job_id, simulate_failure=False):
             == f"reserve:{job_id}"
         ).with_for_update().first()
 
+        if reservation is None or reservation.status != "reserved":
+            job.status = "failed"
+            job.result = json.dumps({
+                "message": "Credit reservation missing or already finalized"
+            })
+            db.commit()
+
+            raise ValueError("Cannot complete job without an active credit reservation")
+
         job.status = "completed"
         job.result = json.dumps(result)
-
-        if reservation and reservation.status == "reserved":
-            reservation.status = "committed"
+        reservation.status = "committed"
 
         db.commit()
-
         return result
 
     except Exception:

@@ -1,0 +1,25 @@
+Abandoned Job Reconciliation Evidence
+======================================
+
+Test 1: Synthetic stale job
+Job ID: c270f361-86fb-408c-be66-debe4ba7af1d
+Final status: failed
+Reservation: -10, refunded
+Refund: +10, completed
+
+Test 2: Abandoned worker job
+Job ID: ae323154-dff0-4060-a0f6-59cb55fc002e
+Before reconciliation: running, stale for more than 10 minutes
+Celery active tasks: empty
+Celery reserved tasks: empty
+Celery scheduled tasks: empty
+Worker logs: no matching task ID in the last 24 hours
+Dry-run: exactly one stale job selected
+Apply result: job marked failed; reservation reconciled
+Final status: failed
+Reservation: -10, refunded
+Refund: +10, completed
+Demo user balance: 40 before reconciliation, 50 after refund
+
+Both tests verified against PostgreSQL after reconciliation.
+Refund idempotency keys: refund:<job_id>
