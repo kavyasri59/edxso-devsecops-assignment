@@ -28,3 +28,21 @@ groups:
         annotations:
           summary: "High API response latency"
           description: "API p95 response latency is above 1 second."
+
+      - alert: HighClientErrorRate
+        expr: sum(rate(http_requests_total{job="edxso-api",status="4xx"}[5m])) > 0.5
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Unusual increase in client errors"
+          description: "A high rate of 4xx responses may indicate API probing or repeated invalid requests."
+
+      - alert: HighSensitiveAPIRequestRate
+        expr: sum(rate(http_requests_total{job="edxso-api",handler=~"/api/(credits|generate|jobs.*)"}[1m])) > 20
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High request rate on sensitive API endpoints"
+          description: "Unusually high traffic to credit, generation, or job endpoints may indicate API abuse."
