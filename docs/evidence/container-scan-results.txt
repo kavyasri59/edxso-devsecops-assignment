@@ -1,0 +1,28 @@
+Container Security Scan Evidence
+Date: 2026-12-31
+Tool: Trivy
+Severity filter: HIGH, CRITICAL
+
+Application image:
+Image: edxso-api:scan
+Base image: python:3.12-slim-bookworm
+Total vulnerabilities: 90
+HIGH: 88
+CRITICAL: 2
+Python package vulnerabilities: 0
+
+Official base image comparison:
+Image: python:3.12-slim-bookworm
+Total vulnerabilities: 90
+HIGH: 88
+CRITICAL: 2
+Python package vulnerabilities: 0
+
+Conclusion:
+The application image and official upstream base image reported
+the same vulnerability counts. The findings are in Debian OS
+packages inherited from the upstream image. No Python package
+vulnerabilities were detected by this scan.
+
+The findings have not been suppressed. They require review and
+remediation as upstream image updates become available.
